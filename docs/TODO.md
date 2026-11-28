@@ -47,5 +47,8 @@
 
 ## Later features
 - [x] Cancel approved leave (employee before it starts; manager/HR any time with a reason)
+- [x] Whole-company import from Excel: 500 rows, managers in the same file, roles, schedules, allowances (tested with 160 fictional staff)
+- [ ] Import updates to existing staff (today imports add new people only; changes are made per person)
+- [ ] Downloadable Excel (.xlsx) template with an example row and drop-down lists
 
 Partial-day/hourly leave, amending approved leave (change dates), more leave types, accrual/proration, carry expiry, reminders, retention.

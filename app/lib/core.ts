@@ -377,7 +377,68 @@ export const importColumns = [
   'startDate',
   'weeklyHours',
   'timezone',
+  'role',
+  'managerEmail',
+  'telephone',
+  'holidayAllowance',
+  'carriedForward',
+  'workDays',
+  'startTime',
+  'finishTime',
+  'breakMinutes',
+  'workArrangement',
 ];
+// Friendly spreadsheet headings HR might already use, mapped to template columns.
+const importAliases: Record<string, string> = {
+  employeeid: 'id',
+  employeenumber: 'id',
+  staffid: 'id',
+  fullname: 'name',
+  employeename: 'name',
+  workemail: 'email',
+  emailaddress: 'email',
+  companyemail: 'email',
+  dept: 'department',
+  title: 'jobTitle',
+  position: 'jobTitle',
+  manager: 'managerEmail',
+  linemanager: 'managerEmail',
+  linemanageremail: 'managerEmail',
+  manageremployeeid: 'managerId',
+  accessrole: 'role',
+  contracttype: 'employmentType',
+  employmentstartdate: 'startDate',
+  contractedhoursperweek: 'weeklyHours',
+  hoursperweek: 'weeklyHours',
+  phone: 'telephone',
+  phonenumber: 'telephone',
+  mobile: 'telephone',
+  annualleave: 'holidayAllowance',
+  annualleavedays: 'holidayAllowance',
+  holidayallowancedays: 'holidayAllowance',
+  leaveallowance: 'holidayAllowance',
+  carryover: 'carriedForward',
+  carriedover: 'carriedForward',
+  carriedforwarddays: 'carriedForward',
+  workingdays: 'workDays',
+  days: 'workDays',
+  start: 'startTime',
+  starttimehhmm: 'startTime',
+  finish: 'finishTime',
+  endtime: 'finishTime',
+  finishtimehhmm: 'finishTime',
+  break: 'breakMinutes',
+  unpaidbreak: 'breakMinutes',
+  unpaidbreakminutes: 'breakMinutes',
+  breakmins: 'breakMinutes',
+  arrangement: 'workArrangement',
+  worklocation: 'workArrangement',
+};
+const headerKey = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+export function importHeader(h: string): string | null {
+  const key = headerKey(h);
+  return importColumns.find((c) => headerKey(c) === key) || importAliases[key] || null;
+}
 export function sameValue(a: unknown, b: unknown): boolean {
   const stable = (value: unknown): unknown =>
     Array.isArray(value)
@@ -392,7 +453,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 }
 export function parseCsv(input: string): Record<string, string>[] {
-  requireValue(input.length <= 200000, 'Import a CSV smaller than 200 KB.');
+  requireValue(input.length <= 400000, 'Import a file smaller than 400 KB.');
   const rows: string[][] = [];
   let row: string[] = [],
     field = '',
@@ -430,22 +491,35 @@ export function parseCsv(input: string): Record<string, string>[] {
     row.push(field);
     rows.push(row);
   }
-  const headers = rows.shift()?.map((s) => s.trim());
+  const raw = rows.shift()?.map((s) => s.trim()) || [];
+  // Excel often saves trailing empty columns; ignore unnamed columns that hold no data.
+  const keep = raw.map((h, n) => !!h || rows.some((r) => (r[n] || '').trim()));
+  const unknown = raw.filter((h, n) => keep[n] && !importHeader(h));
   requireValue(
-    headers && headers.length && new Set(headers).size === headers.length,
+    !unknown.length,
+    `Unsupported columns: ${unknown.map((h) => `"${h || '(blank)'}"`).join(', ')}. Use the downloadable template.`,
+  );
+  const headers = raw.map((h, n) => (keep[n] ? importHeader(h)! : ''));
+  const named = headers.filter(Boolean);
+  requireValue(
+    named.length > 0 && new Set(named).size === named.length,
     'CSV headers must be unique.',
   );
   requireValue(
-    ['id', 'name', 'email', 'office', 'department'].every((h) => headers.includes(h)) &&
-      headers.every((h) => importColumns.includes(h)),
-    'Use the downloadable CSV template. Unsupported columns cannot be imported.',
+    ['id', 'name', 'email', 'office', 'department'].every((h) => named.includes(h)),
+    'The file needs id, name, email, office and department columns. Use the downloadable template.',
   );
   requireValue(
-    rows.length > 0 && rows.length <= 50,
-    'Import between 1 and 50 employees at a time.',
+    rows.length > 0 && rows.length <= 500,
+    'Import between 1 and 500 employees at a time.',
   );
   return rows.map((r, i) => {
-    requireValue(r.length === headers.length, `Row ${i + 2} has the wrong number of columns.`);
-    return Object.fromEntries(headers.map((h, n) => [h, r[n].trim()]));
+    requireValue(
+      r.length <= raw.length && r.slice(raw.length).every((v) => !v.trim()),
+      `Row ${i + 2} has more columns than the header row.`,
+    );
+    return Object.fromEntries(
+      headers.flatMap((h, n) => (h ? [[h, (r[n] || '').trim()]] : [])),
+    ) as Record<string, string>;
   });
 }

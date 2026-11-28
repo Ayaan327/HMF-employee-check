@@ -5,6 +5,7 @@ export { workforce, useWorkforce, WorkforceProvider, roleLabel } from './workfor
 import { Notice, Field, Value } from './workforce-fields';
 import { EmployeeEditor } from './employee-editor';
 import { HoursSettings } from './hours-ui';
+import { xlsxToCsv } from './lib/xlsx';
 import {
   blankDays,
   paidMinutes,
@@ -432,7 +433,9 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
       const d = await workforce('importConfirm', { previewId: preview.previewId, reason });
       setPreview(null);
       setFile('');
-      setSuccess(`${d.count} employees added. No passwords or elevated access were imported.`);
+      setSuccess(
+        `${d.count} employees added${d.schedules ? `, ${d.schedules} with a working schedule` : ''}. No passwords were imported.`,
+      );
       await saved();
     } catch (e) {
       setError((e as Error).message);
@@ -442,10 +445,15 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
   }
   return (
     <details className="workforce-disclosure">
-      <summary>Import employees from CSV</summary>
+      <summary>Import employees from Excel or CSV</summary>
       <p>
-        Imports add new employees. Existing records are never overwritten. Use the template for up
-        to 50 employees.
+        Imports add new employees; existing records are never overwritten. Fill in the template in
+        Excel and upload it as .xlsx or .csv, up to 500 employees at a time. Managers can be listed
+        in the same file (role <em>manager</em>, then their email in other people’s managerEmail
+        column). Dates are day first (DD/MM/YYYY). Schedule columns are optional: workDays such as
+        Mon-Fri, startTime and finishTime such as 09:00 and 17:30, and the unpaid break in minutes.
+        Fill in holidayAllowance and carriedForward (0 if none) so leave balances show straight
+        away.
       </p>
       <button
         className="secondary"
@@ -457,25 +465,32 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
       >
         Download CSV template
       </button>
-      <Field label="Employee CSV file">
+      <Field label="Employee file (.xlsx or .csv)">
         <input
           type="file"
-          accept=".csv,text/csv"
+          accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={async (e) => {
             setPreview(null);
             setSuccess('');
             setError('');
             const f = e.target.files?.[0];
-            if (!f) {
-              setFile('');
-              return;
+            setFile('');
+            if (!f) return;
+            try {
+              const excel = /\.xlsx$/i.test(f.name);
+              if (/\.xls$/i.test(f.name))
+                throw new Error(
+                  'Save the workbook as .xlsx (Excel Workbook) or CSV, then upload it.',
+                );
+              if (f.size > (excel ? 5000000 : 400000))
+                throw new Error(`Choose a file smaller than ${excel ? '5 MB' : '400 KB'}.`);
+              const text = excel ? await xlsxToCsv(await f.arrayBuffer()) : await f.text();
+              if (text.length > 400000)
+                throw new Error('This sheet is too large. Import up to 500 employees at a time.');
+              setFile(text);
+            } catch (err) {
+              setError((err as Error).message);
             }
-            if (f.size > 200000) {
-              setError('Choose a CSV smaller than 200 KB.');
-              setFile('');
-              return;
-            }
-            setFile(await f.text());
           }}
         />
       </Field>
@@ -506,6 +521,9 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
                   <th scope="col">Name</th>
                   <th scope="col">Email</th>
                   <th scope="col">Office</th>
+                  <th scope="col">Access</th>
+                  <th scope="col">Manager</th>
+                  <th scope="col">Schedule</th>
                 </tr>
               </thead>
               <tbody>
@@ -515,6 +533,15 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
                     <td>{r.name}</td>
                     <td>{r.email}</td>
                     <td>{r.office}</td>
+                    <td>
+                      {r.roles.includes('hr_admin')
+                        ? 'HR'
+                        : r.roles.includes('manager')
+                          ? 'Manager'
+                          : 'Employee'}
+                    </td>
+                    <td>{r.managerName || '—'}</td>
+                    <td>{r.scheduleName || 'Not set'}</td>
                   </tr>
                 ))}
               </tbody>

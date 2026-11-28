@@ -18,9 +18,18 @@ import {
   validateDays,
   validateProfile,
   weeklyMinutes,
+  type Day,
   type Profile,
   type Role,
 } from '../../lib/core';
+import {
+  importDate,
+  importEmploymentType,
+  importNumber,
+  importRole,
+  importSchedule,
+  scheduleLabel,
+} from '../../lib/import';
 import {
   audit,
   context,
@@ -282,11 +291,164 @@ type EmployeeInput = {
   revision: number;
   password?: string;
 };
+type ImportRow = EmployeeInput & { schedule: Day[] | null };
+function pendingPerson(row: ImportRow): Person {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    office: row.office,
+    department: row.department,
+    role: 'employee',
+    active: 1,
+    profile: row.profile,
+    roles: row.roles,
+    officeScope: row.officeScope,
+    revision: 0,
+    createdAt: null,
+    updatedAt: null,
+    timezone: row.profile.timezone || '',
+  };
+}
+/** Validates a whole import file. Rows may name managers who are added in the same file. */
+async function importRows(
+  rows: Record<string, string>[],
+  me: Person,
+  people: Person[],
+  config: Awaited<ReturnType<typeof settings>>,
+) {
+  const errors: { row: number; message: string }[] = [],
+    drafts: { line: number; row: ImportRow; managerEmail: string }[] = [],
+    ids = new Set<string>(),
+    emails = new Set<string>(),
+    failed = new Set<number>();
+  const match = <T extends { code: string; name: string }>(list: T[], value: string) =>
+    list.find(
+      (o) =>
+        o.code.toLowerCase() === value.trim().toLowerCase() ||
+        o.name.toLowerCase() === value.trim().toLowerCase(),
+    )?.code ?? value;
+  const fail = (line: number, e: unknown) =>
+    errors.push({ row: line, message: e instanceof Error ? e.message : 'Invalid row.' });
+  rows.forEach((r, i) => {
+    const line = i + 2;
+    try {
+      const email = (r.email || '').toLowerCase();
+      requireValue(!ids.has(r.id) && !emails.has(email), 'Duplicate ID or email in this file.');
+      if (r.id) ids.add(r.id);
+      if (email) emails.add(email);
+      requireValue(
+        !people.some((p) => p.id === r.id || p.email.toLowerCase() === email),
+        'An employee with this ID or email already exists. Imports add new people only.',
+      );
+      const role = importRole(r.role || '');
+      requireValue(
+        role === 'employee' || system(me),
+        'Only a system administrator can import manager or HR access. Leave the role column empty.',
+      );
+      const office = match(config.offices, r.office || '');
+      const schedule = importSchedule(r);
+      const hours = importNumber(r.weeklyHours || '', 'weekly hours', 168);
+      const profile = validateProfile({
+        ...blankProfile,
+        jobTitle: r.jobTitle || '',
+        managerId: r.managerId || '',
+        employmentType: importEmploymentType(r.employmentType || ''),
+        startDate: importDate(r.startDate || '', 'start date'),
+        weeklyMinutes:
+          hours !== null ? Math.round(hours * 60) : schedule ? weeklyMinutes(schedule) : null,
+        timezone: r.timezone || '',
+        telephone: r.telephone || '',
+        holidayAllowance: importNumber(r.holidayAllowance || '', 'the holiday allowance', 1000),
+        carriedForward: importNumber(r.carriedForward || '', 'the days carried forward', 1000),
+      });
+      drafts.push({
+        line,
+        managerEmail: (r.managerEmail || '').toLowerCase(),
+        row: {
+          id: r.id || '',
+          name: r.name || '',
+          email,
+          office,
+          department: match(config.departments, r.department || ''),
+          profile,
+          roles: role === 'employee' ? ['employee'] : ['employee', role],
+          officeScope: role === 'hr_admin' ? [office] : [],
+          revision: 0,
+          schedule,
+        },
+      });
+    } catch (e) {
+      fail(line, e);
+    }
+  });
+  // Resolve managers by email or ID across the existing directory and this file.
+  const everyone = [...people, ...drafts.map((d) => pendingPerson(d.row))];
+  for (const d of drafts) {
+    try {
+      const byEmail = d.managerEmail
+        ? everyone.find((p) => p.email.toLowerCase() === d.managerEmail)
+        : undefined;
+      requireValue(
+        !d.managerEmail || byEmail,
+        `No employee with the manager email ${d.managerEmail} exists in the directory or this file.`,
+      );
+      requireValue(
+        !byEmail || !d.row.profile.managerId || byEmail.id === d.row.profile.managerId,
+        'managerId and managerEmail point to different people.',
+      );
+      const managerId = byEmail?.id || d.row.profile.managerId;
+      if (managerId) {
+        const m = everyone.find((p) => p.id === managerId);
+        requireValue(m, `No employee with ID ${managerId} exists in the directory or this file.`);
+        requireValue(
+          m!.roles.includes('manager') && m!.active,
+          `${m!.name} is not an active manager. Give them the manager role first (role column).`,
+        );
+      }
+      d.row.profile = { ...d.row.profile, managerId };
+    } catch (e) {
+      d.row.profile = { ...d.row.profile, managerId: '' };
+      failed.add(d.line);
+      fail(d.line, e);
+    }
+  }
+  const pending = drafts.map((d) => pendingPerson(d.row));
+  const valid: ImportRow[] = [];
+  for (const d of drafts) {
+    if (failed.has(d.line)) continue;
+    try {
+      const extra = d.row.roles.length > 1;
+      const input = await employeeInput(
+        {
+          id: d.row.id,
+          name: d.row.name,
+          email: d.row.email,
+          office: d.row.office,
+          department: d.row.department,
+          profile: d.row.profile,
+          revision: 0,
+          ...(extra ? { roles: d.row.roles, officeScope: d.row.officeScope } : {}),
+        },
+        me,
+        [...people, ...pending.filter((p) => p.id !== d.row.id)],
+        true,
+        config,
+      );
+      valid.push({ ...input, schedule: d.row.schedule });
+    } catch (e) {
+      fail(d.line, e);
+    }
+  }
+  errors.sort((a, b) => a.row - b.row);
+  return { valid, errors, total: rows.length };
+}
 async function employeeInput(
   body: any,
   me: Person,
   people: Person[],
   isImport = false,
+  preloaded?: Awaited<ReturnType<typeof settings>>,
 ): Promise<EmployeeInput> {
   requireValue(body && typeof body === 'object', 'Complete the employee details.');
   const id = textValue(body.id, 60, true);
@@ -307,7 +469,7 @@ async function employeeInput(
     !people.some((p) => p.id !== id && p.email.toLowerCase() === email),
     'This company email is already assigned to another employee.',
   );
-  const config = await settings();
+  const config = preloaded || (await settings());
   requireValue(
     config.offices.some((o) => o.code === office && (o.active || old?.office === office)),
     'Choose an active office.',
@@ -332,7 +494,10 @@ async function employeeInput(
     let parent = manager;
     const visited = new Set([id]);
     while (parent) {
-      requireValue(!visited.has(parent.id), 'Manager assignments cannot form a loop.');
+      requireValue(
+        !visited.has(parent.id) && !visited.has(parent.profile.managerId),
+        'Manager assignments cannot form a loop.',
+      );
       visited.add(parent.id);
       parent = people.find((p) => p.id === parent.profile.managerId)!;
     }
@@ -541,7 +706,7 @@ export async function POST(req: Request) {
       415,
     );
     const raw = await req.text();
-    requireValue(raw.length <= 240000, 'This request is too large.', 413);
+    requireValue(raw.length <= 480000, 'This request is too large.', 413);
     let body: any;
     try {
       body = JSON.parse(raw);
@@ -775,41 +940,19 @@ export async function POST(req: Request) {
     }
     if (body.action === 'importPreview') {
       requireValue(manages(me), 'Employee management access is required.', 403);
-      const rows = parseCsv(textValue(body.csv, 200000, true)),
-        valid: EmployeeInput[] = [],
-        errors: { row: number; message: string }[] = [];
-      const ids = new Set<string>(),
-        emails = new Set<string>();
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        try {
-          requireValue(
-            !ids.has(row.id) && !emails.has(row.email.toLowerCase()),
-            'Duplicate ID or email in this file.',
-          );
-          ids.add(row.id);
-          emails.add(row.email.toLowerCase());
-          requireValue(
-            !people.some(
-              (p) => p.id === row.id || p.email.toLowerCase() === row.email.toLowerCase(),
-            ),
-            'An employee with this ID or email already exists. Imports add new people only.',
-          );
-          const p = {
-            ...blankProfile,
-            jobTitle: row.jobTitle || '',
-            managerId: row.managerId || '',
-            employmentType: row.employmentType || '',
-            startDate: row.startDate || '',
-            weeklyMinutes: row.weeklyHours ? Number(row.weeklyHours) * 60 : null,
-            timezone: row.timezone || '',
-          };
-          valid.push(await employeeInput({ ...row, profile: p, revision: 0 }, me, people, true));
-        } catch (e) {
-          errors.push({ row: i + 2, message: e instanceof Error ? e.message : 'Invalid row.' });
-        }
-      }
-      if (errors.length) return json({ errors, rows: valid, total: rows.length, previewId: null });
+      const config = await settings();
+      const { valid, errors, total } = await importRows(
+        parseCsv(textValue(body.csv, 400000, true)),
+        me,
+        people,
+        config,
+      );
+      const rows = valid.map((r) => ({
+        ...r,
+        managerName: [...people, ...valid].find((p) => p.id === r.profile.managerId)?.name || '',
+        scheduleName: r.schedule ? scheduleLabel(r.schedule) : '',
+      }));
+      if (errors.length) return json({ errors, rows, total, previewId: null });
       const id = crypto.randomUUID();
       await db().batch([
         db().prepare('DELETE FROM import_previews WHERE expires_at<?').bind(Date.now()),
@@ -819,7 +962,7 @@ export async function POST(req: Request) {
           )
           .bind(id, me.id, JSON.stringify(valid), Date.now() + 15 * 60 * 1000),
       ]);
-      return json({ errors: [], rows: valid, total: rows.length, previewId: id });
+      return json({ errors: [], rows, total, previewId: id });
     }
     if (body.action === 'importConfirm') {
       requireValue(manages(me), 'Employee management access is required.', 403);
@@ -836,7 +979,8 @@ export async function POST(req: Request) {
         'This import preview expired or was used. Preview the file again.',
         409,
       );
-      const inputs = JSON.parse(preview.rows) as EmployeeInput[];
+      const stored = JSON.parse(preview.rows) as ImportRow[];
+      const config = await settings();
       const statements = [
         directoryGuard(people),
         db()
@@ -845,23 +989,83 @@ export async function POST(req: Request) {
           )
           .bind(id, me.id, Date.now()),
       ];
-      for (const input of inputs) {
+      // Re-check every row against the directory as it is now, including access rules for the
+      // person confirming, before anything is written.
+      const pending = stored.map(pendingPerson);
+      for (const row of stored) {
         requireValue(
-          !people.some((p) => p.id === input.id),
+          !people.some((p) => p.id === row.id || p.email.toLowerCase() === row.email.toLowerCase()),
           'An employee in this import already exists. Preview it again.',
           409,
         );
-        const { roles: _roles, officeScope: _scope, ...plain } = input;
-        const revalidated = await employeeInput(plain, me, people, true);
-        statements.push(
-          ...(await employeeStatements(revalidated, me, people, reason, 'csv-import')),
+        const extra = row.roles.some((r) => r !== 'employee');
+        const input = await employeeInput(
+          {
+            id: row.id,
+            name: row.name,
+            email: row.email,
+            office: row.office,
+            department: row.department,
+            profile: row.profile,
+            revision: 0,
+            ...(extra ? { roles: row.roles, officeScope: row.officeScope } : {}),
+          },
+          me,
+          [...people, ...pending.filter((p) => p.id !== row.id)],
+          true,
+          config,
         );
+        statements.push(...(await employeeStatements(input, me, people, reason, 'csv-import')));
+        if (row.schedule) {
+          const days = validateDays(row.schedule),
+            zone = config.offices.find((o) => o.code === input.office)?.timezone || 'UTC',
+            scheduleId = crypto.randomUUID(),
+            saved = {
+              id: scheduleId,
+              series_id: scheduleId,
+              employee_id: input.id,
+              name: scheduleLabel(days),
+              kind: 'base',
+              start_date: input.profile.startDate || dayInZone(zone),
+              end_date: null,
+              days,
+              template_id: null,
+              reason,
+              created_by: me.id,
+              created_at: now(),
+            };
+          statements.push(
+            db()
+              .prepare(
+                'INSERT INTO schedule_versions(id,series_id,employee_id,name,kind,start_date,end_date,days,template_id,reason,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+              )
+              .bind(
+                saved.id,
+                saved.series_id,
+                saved.employee_id,
+                saved.name,
+                saved.kind,
+                saved.start_date,
+                null,
+                JSON.stringify(days),
+                null,
+                reason,
+                me.id,
+                saved.created_at,
+              ),
+            audit(me.id, input.id, 'schedule.saved', null, saved, reason, 'csv-import'),
+          );
+        }
       }
       statements.push(
         db().prepare('UPDATE import_previews SET used_at=? WHERE id=?').bind(now(), id),
       );
       await db().batch(statements);
-      return json({ ok: true, count: inputs.length });
+      return json({
+        ok: true,
+        count: stored.length,
+        schedules: stored.filter((r) => r.schedule).length,
+      });
     }
     if (body.action === 'attendanceDecision') {
       const target = targetFor(me, people, textValue(body.employeeId, 60, true));

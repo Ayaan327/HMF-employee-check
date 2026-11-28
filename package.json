@@ -13,7 +13,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "test": "node scripts/test-all.mjs",
-    "test:unit": "node --no-warnings --test scripts/test-core.mjs scripts/test-hours.mjs scripts/test-leave.mjs scripts/test-design.mjs scripts/test-identity.mjs scripts/test-backup.mjs",
+    "test:unit": "node --no-warnings --test scripts/test-core.mjs scripts/test-hours.mjs scripts/test-leave.mjs scripts/test-design.mjs scripts/test-identity.mjs scripts/test-backup.mjs scripts/test-import.mjs",
     "test:browser": "playwright test",
     "test:prepare": "node scripts/prepare-test-db.mjs",
     "db:backup": "node --no-warnings scripts/db-backup.mjs",
