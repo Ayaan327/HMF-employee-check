@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { databaseConflict } from '../../lib/conflicts';
-import { authConfig, clientAuth, getPlatformUser } from '../../platform-auth';
+import { authConfig, clientAuth, getPlatformUser, limitSignIn } from '../../platform-auth';
 import { dateRange } from '../../lib/hours';
 import {
   csv,
@@ -159,7 +159,7 @@ async function seed() {
 
 export async function GET(req: Request) {
   try {
-    const owner = await getPlatformUser();
+    const owner = await getPlatformUser(req);
     if (!owner)
       return json({ error: 'Please sign in to open this private preview.', signIn: true }, 401);
     const ctx = await context(req, owner.userId);
@@ -352,7 +352,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const owner = await getPlatformUser();
+    const owner = await getPlatformUser(req);
     if (!owner)
       return json({ error: 'Please sign in to open this private preview.', signIn: true }, 401);
     requireValue(
@@ -382,6 +382,7 @@ export async function POST(req: Request) {
           body.password.length <= 128,
         'Enter a valid email and password.',
       );
+      await limitSignIn(owner, body.email);
       await seed();
       const key = owner.userId,
         stamp = Date.now();
@@ -469,6 +470,7 @@ export async function POST(req: Request) {
         'Company sign-in is not enabled for this site.',
         400,
       );
+      await limitSignIn(owner);
       await seed();
       const stamp = Date.now();
       const link = await db()

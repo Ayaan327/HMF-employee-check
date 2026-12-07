@@ -7,6 +7,14 @@ import {
   type IdentityConfig,
   type PlatformUser,
 } from './lib/identity';
+import { InputError } from './lib/core';
+import {
+  rateLimitMessage,
+  requestAllowed,
+  signInAllowed,
+  signInLimitMessage,
+  type RateLimitEnv,
+} from './lib/rate-limit';
 
 export type { PlatformUser } from './lib/identity';
 
@@ -19,7 +27,24 @@ export function authConfig(): IdentityConfig {
   return identityConfig(env as unknown as Record<string, string | undefined>, import.meta.env.DEV);
 }
 
-export async function getPlatformUser(): Promise<PlatformUser | null> {
+// With a request, the verified person's per-minute API limits are applied too (429 when over).
+export async function getPlatformUser(req?: Request): Promise<PlatformUser | null> {
+  const user = await verifiedPlatformUser();
+  if (user && req && !(await requestAllowed(limiters(), limitKey(user), req.method)))
+    throw new InputError(rateLimitMessage, 429);
+  return user;
+}
+
+// Password or company sign-in attempt by this verified person (optionally for a target email).
+export async function limitSignIn(user: PlatformUser, email: string | null = null) {
+  if (!(await signInAllowed(limiters(), limitKey(user), email)))
+    throw new InputError(signInLimitMessage, 429);
+}
+
+const limiters = () => env as unknown as RateLimitEnv;
+const limitKey = (user: PlatformUser) => `${user.provider}:${user.userId}`;
+
+async function verifiedPlatformUser(): Promise<PlatformUser | null> {
   const config = authConfig();
   if (config.mode === 'unconfigured') {
     console.error('HMF attendance sign-in is not configured:', config.problem);

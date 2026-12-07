@@ -17,7 +17,8 @@
 - [x] Demo deployed: https://hmf-attendance-demo.ayaan-hmf-demo.workers.dev (Ayaan as admin)
 - [x] Testers added in batches (app + Access policy)
 - [x] Security review and fixes (`docs/SECURITY-REVIEW.md`)
-- [ ] Before production: re-run `npm audit`, upgrade flagged packages, add rate limiting on HMF's domain
+- [x] Before production: re-run `npm audit`, upgrade flagged packages, add rate limiting (per-person Workers rate limits; see `docs/SECURITY-REVIEW.md`)
+- [ ] Redeploy the demo so it gets the React/vinext security upgrades and rate limits (needs Ayaan's go-ahead)
 - [ ] Usage report for the pitch; one-page summary / slides
 
 ## Blocked on HMF decisions (see assessment, section 5)
