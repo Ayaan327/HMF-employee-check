@@ -30,6 +30,7 @@ import {
   importSchedule,
   scheduleLabel,
 } from '../../lib/import';
+import { importTemplateXlsx } from '../../lib/xlsx-template';
 import {
   audit,
   context,
@@ -177,6 +178,22 @@ export async function GET(req: Request) {
     if (action === 'template') {
       requireValue(manages(me), 'Employee management access is required.', 403);
       return download('hmf-employee-import', [importColumns]);
+    }
+    if (action === 'templateXlsx') {
+      requireValue(manages(me), 'Employee management access is required.', 403);
+      return new Response(
+        importTemplateXlsx({
+          offices: config.offices.filter((o) => system(me) || me.officeScope.includes(o.code)),
+          departments: config.departments,
+        }) as BodyInit,
+        {
+          headers: {
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition': 'attachment; filename="hmf-employee-import.xlsx"',
+            'Cache-Control': 'no-store',
+          },
+        },
+      );
     }
     if (action === 'templates') {
       const versions = await schedules(null);

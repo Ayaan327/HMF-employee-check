@@ -104,3 +104,33 @@ test('Excel workbooks convert to CSV with dates, times, numbers and quoting inta
   assert.equal(await xlsxToCsv(book), 'id,name,startDate,startTime,weeklyHours\r\nE-01,"Smith, Ann & ""Jo""",2017-09-30,09:00,37.5\r\nE-02,,,,40');
   await assert.rejects(xlsxToCsv(new TextEncoder().encode('not a zip').buffer), /not a valid .xlsx/);
 });
+
+test('the Excel template imports as headings only, and its worked example passes the import checks', async () => {
+  const tpl = await import(load('xlsx-template.ts', (s) => s.replace("from './core'", `from '${coreUrl}'`).replace("from './import'", `from '${load('import.ts', (x) => x.replace("from './core'", `from '${coreUrl}'`))}'`)));
+  const lists = {
+    offices: [{ code: 'UK', name: 'United Kingdom', timezone: 'Europe/London', active: true }, { code: 'PK', name: 'Pakistan', timezone: 'Asia/Karachi', active: true }, { code: 'X', name: 'Closed', active: false }],
+    departments: [{ code: 'Engineering', name: 'Engineering', active: true }],
+  };
+  const bytes = tpl.importTemplateXlsx(lists);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  assert.equal(await xlsxToCsv(buffer), core.importColumns.join(','));
+  const parts = tpl.templateParts(lists);
+  assert.match(parts['xl/worksheets/sheet1.xml'], /<formula1>Lists!\$A\$2:\$A\$3<\/formula1>/);
+  assert.doesNotMatch(parts['xl/worksheets/sheet4.xml'], /Closed/);
+  assert.match(parts['xl/workbook.xml'], /name="Lists" sheetId="4" state="hidden"/);
+  // Read the Example sheet as if it were the one imported.
+  parts['xl/_rels/workbook.xml.rels'] = parts['xl/_rels/workbook.xml.rels'].replace('Id="rId1"', 'Id="rIdX"').replace('Id="rId2"', 'Id="rId1"');
+  const example = tpl.zipStored(parts);
+  const rows = core.parseCsv(await xlsxToCsv(example.buffer.slice(example.byteOffset, example.byteOffset + example.length)));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].office, 'United Kingdom');
+  assert.equal(imp.importDate(rows[0].startDate), '2021-09-01');
+  assert.equal(imp.importRole(rows[0].role), 'manager');
+  assert.equal(rows[1].managerEmail, rows[0].email);
+  for (const r of rows) {
+    assert.equal(imp.importSchedule(r).filter((d) => d.working).length, 5);
+    imp.importEmploymentType(r.employmentType);
+    assert.equal(imp.importNumber(r.holidayAllowance, 'x', 1000), 28);
+  }
+  assert.equal(rows[0].startTime, '09:00');
+});
