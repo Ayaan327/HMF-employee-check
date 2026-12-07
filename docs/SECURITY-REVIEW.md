@@ -28,17 +28,21 @@ plus the existing portal / roles / hours / leave suites.
   explanation instead of a generic conflict error (`app/api/leave/route.ts`).
 - App icons added (browser tab and phone home screen; previously 404s in the logs).
 
-## Dependencies (`npm audit --omit=dev`)
-Six advisories were reported (next, zod, sharp, source-map-js, fast-uri, baseline-browser-mapping).
-None of the affected code is in the deployed Worker or browser bundle: the Next.js advisories concern
-`next/og` image generation and `use cache`/draft mode, which this app does not use (it runs on vinext);
-the others are build tools or an unused UI component. Re-check and upgrade before the HMF production
-rollout rather than changing build tooling mid-trial.
+## Dependencies (`npm audit`)
+Re-checked 2026-12-07 and upgraded: React 19.3.1 / react-server-dom-webpack 19.3.1 (critical React
+Server Components advisory, this one does reach the Worker), vinext 1.4.8, Next.js 16.5.1, Vite 8.4.1,
+@cloudflare/vite-plugin 1.72.1, Wrangler 4.171.1, zod 4 (not imported by the app) and `npm audit fix`
+for transitive build tools. All tests pass on the new versions. Remaining: 8 moderate advisories, all
+outside the deployed app: drizzle-kit's bundled esbuild (dev-only migration tool, no fix without a
+downgrade) and fflate under vinext's `@vercel/og` (OG image generation, which this app does not use).
 
 ## Known limits (acceptable for the demo, revisit for production)
-- A signed-in tester could deliberately flood the app with requests and use up the free D1 daily
-  write allowance (100,000 rows). Low risk with known testers; production can add Cloudflare rate
-  limiting on HMF's own domain.
+- Per-person rate limits (Workers rate limiting bindings, `app/lib/rate-limit.ts`): 240 API
+  requests, 30 writes and 10 sign-in attempts per minute per verified identity, plus 10 sign-in
+  attempts per minute per target email. Counted per Cloudflare location and approximately; the D1
+  password limit (20 per 15 minutes) stays as the strict one. A signed-in person can still write up to
+  ~43,000 times a day, so the free D1 allowance is protected against scripts only on a paid plan or
+  with lower limits. Optional: a Cloudflare WAF rate limiting rule on HMF's domain as an outer layer.
 - Cloudflare Access sign-in logs are not readable with the current API token (needs an extra
   read permission); app-side sign-ins are recorded in `access_events`.
 - The GitHub repository should be private: it holds no secrets, but deployment identifiers

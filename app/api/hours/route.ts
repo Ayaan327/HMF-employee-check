@@ -96,7 +96,7 @@ function writeRecord(
 
 export async function GET(req: Request) {
   try {
-    const owner = await getPlatformUser();
+    const owner = await getPlatformUser(req);
     requireValue(owner, 'Sign in first.', 401);
     const ctx = await context(req, owner.userId);
     requireValue(ctx, 'Your session has ended. Sign in again.', 401);
@@ -279,7 +279,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const owner = await getPlatformUser();
+    const owner = await getPlatformUser(req);
     requireValue(owner, 'Sign in first.', 401);
     requireValue(
       req.headers.get('origin') === new URL(req.url).origin,

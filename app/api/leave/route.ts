@@ -185,7 +185,7 @@ function canReview(actor: Person, employee: Person) {
 }
 
 async function session(req: Request) {
-  const owner = await getPlatformUser();
+  const owner = await getPlatformUser(req);
   requireValue(owner, 'Sign in first.', 401);
   const current = await context(req, owner.userId);
   requireValue(current, 'Your session has ended. Sign in again.', 401);

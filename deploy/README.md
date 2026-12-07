@@ -16,6 +16,11 @@ with `wrangler deploy --dry-run`.
 
 Without `HMF_AUTH_MODE` set, the deployed app refuses every request. It cannot be left open by mistake.
 
+The generated config also adds per-person rate limits (Workers rate limiting bindings, namespace IDs
+2101-2103 for staging and 3101-3103 for production). If the Cloudflare account already uses those
+numbers, set `"rateLimitNamespaceBase"` (e.g. `5000`) in `deploy/<env>.json`. Limits are in
+`app/lib/rate-limit.ts`.
+
 ## What you need
 
 | Item | Where it comes from |
