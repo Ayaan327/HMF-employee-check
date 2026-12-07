@@ -60,4 +60,8 @@ assert.deepEqual(bad.errors.map((e) => e.row), [2, 3, 4, 5]);
 assert.match(bad.errors[0].message, /loop/);
 assert.match(bad.errors[2].message, /not an active manager/);
 assert.match(bad.errors[3].message, /DD\/MM\/YYYY/);
-console.log('PASS: 160-person spreadsheet with in-file managers, roles, schedules and allowances; per-field verification; no overwrites; HR limits; per-row errors');
+// The Excel template lists the offices the downloader may import into, and the departments.
+const book = await wf(admin, 'templateXlsx'), hrBook = await wf(hr, 'templateXlsx');
+assert.ok(book.startsWith('PK') && book.includes('<sheet name="Employees"') && book.includes('Civil Engineering'));
+assert.ok(book.includes('>Pakistan<') && !hrBook.includes('>Pakistan<') && hrBook.includes('>United Kingdom<'));
+console.log('PASS: 160-person spreadsheet with in-file managers, roles, schedules and allowances; per-field verification; no overwrites; HR limits; per-row errors; Excel template');

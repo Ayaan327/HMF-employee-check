@@ -447,24 +447,36 @@ function ImportPeople({ saved }: { saved: () => Promise<void> }) {
     <details className="workforce-disclosure">
       <summary>Import employees from Excel or CSV</summary>
       <p>
-        Imports add new employees; existing records are never overwritten. Fill in the template in
-        Excel and upload it as .xlsx or .csv, up to 500 employees at a time. Managers can be listed
-        in the same file (role <em>manager</em>, then their email in other people’s managerEmail
-        column). Dates are day first (DD/MM/YYYY). Schedule columns are optional: workDays such as
-        Mon-Fri, startTime and finishTime such as 09:00 and 17:30, and the unpaid break in minutes.
-        Fill in holidayAllowance and carriedForward (0 if none) so leave balances show straight
-        away.
+        Imports add new employees; existing records are never overwritten. Fill in the Excel
+        template (it has drop-down lists, a worked example and a column guide) and upload it as
+        .xlsx or .csv, up to 500 employees at a time. Managers can be listed in the same file (role{' '}
+        <em>manager</em>, then their email in other people’s managerEmail column). Dates are day
+        first (DD/MM/YYYY). Schedule columns are optional: workDays such as Mon-Fri, startTime and
+        finishTime such as 09:00 and 17:30, and the unpaid break in minutes. Fill in
+        holidayAllowance and carriedForward (0 if none) so leave balances show straight away.
       </p>
-      <button
-        className="secondary"
-        onClick={() =>
-          download('/api/workforce?action=template', 'hmf-employee-template.csv').catch((e) =>
-            setError(e.message),
-          )
-        }
-      >
-        Download CSV template
-      </button>
+      <div className="form-actions">
+        <button
+          className="secondary"
+          onClick={() =>
+            download('/api/workforce?action=templateXlsx', 'hmf-employee-template.xlsx').catch(
+              (e) => setError(e.message),
+            )
+          }
+        >
+          Download Excel template
+        </button>
+        <button
+          className="secondary"
+          onClick={() =>
+            download('/api/workforce?action=template', 'hmf-employee-template.csv').catch((e) =>
+              setError(e.message),
+            )
+          }
+        >
+          Download CSV template
+        </button>
+      </div>
       <Field label="Employee file (.xlsx or .csv)">
         <input
           type="file"
