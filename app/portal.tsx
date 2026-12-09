@@ -516,7 +516,7 @@ function Workspace({
             </div>
           )}
           {view === 'reports' && admin ? (
-            <Reports today={today} />
+            <Reports today={today} canSeeUsage={me.canManagePeople} />
           ) : view === 'leave' ? (
             <LeaveView />
           ) : view === 'hours' ? (

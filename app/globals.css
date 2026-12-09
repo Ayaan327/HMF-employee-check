@@ -1615,3 +1615,26 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Usage report ---------- */
+.usage-panel {
+  margin-top: var(--s4);
+}
+.usage-panel > h2 {
+  margin-bottom: var(--s3);
+}
+.usage-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--s3) var(--s5);
+  margin: 0 0 var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+.usage-stats dt {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.usage-stats dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
