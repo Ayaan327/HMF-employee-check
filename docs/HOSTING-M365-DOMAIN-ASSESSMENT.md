@@ -51,7 +51,7 @@ Keep Cloudflare Workers + D1 (as the handoff says). Work in this order:
 
 ### Step A — HMF-owned Cloudflare account and staging (no real data)
 1. HMF creates a Cloudflare account under a **company** email (not a personal one), with at least two admins and MFA.
-2. Create two D1 databases, `hmf-attendance-staging` and `hmf-attendance-prod`, and two Workers.
+2. Create two D1 databases, `hmf-attendance-staging` and `hmf-attendance-production`, and two Workers.
 3. Add `wrangler.staging.jsonc` / `wrangler.production.jsonc` (or one file with `env` blocks) with the real `database_id`s, binding `DB` and `migrations_dir: "drizzle"`.
 4. Apply migrations to **staging only** with `wrangler d1 migrations apply` and check them against `scripts/test-migrations.py`.
 5. Set secrets with `wrangler secret put`, never in files. Production must **not** have `HMF_DEMO_MODE`.
