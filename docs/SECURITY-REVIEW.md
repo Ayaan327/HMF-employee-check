@@ -32,9 +32,12 @@ plus the existing portal / roles / hours / leave suites.
 Re-checked 2026-12-07 and upgraded: React 19.3.1 / react-server-dom-webpack 19.3.1 (critical React
 Server Components advisory, this one does reach the Worker), vinext 1.4.8, Next.js 16.5.1, Vite 8.4.1,
 @cloudflare/vite-plugin 1.72.1, Wrangler 4.171.1, zod 4 (not imported by the app) and `npm audit fix`
-for transitive build tools. All tests pass on the new versions. Remaining: 8 moderate advisories, all
-outside the deployed app: drizzle-kit's bundled esbuild (dev-only migration tool, no fix without a
-downgrade) and fflate under vinext's `@vercel/og` (OG image generation, which this app does not use).
+for transitive build tools. All tests pass on the new versions.
+2026-12-09: the last 8 moderate advisories (both outside the deployed app) cleared with npm `overrides`
+in `package.json`: `fflate` 0.7.5 (patched release, under vinext's unused `@vercel/og`) and esbuild
+0.25.12 for `@esbuild-kit/core-utils` (drizzle-kit's loader; same esbuild drizzle-kit already uses
+itself). `drizzle-kit generate` still runs. `npm audit`: 0 vulnerabilities. Drop the overrides once
+upstream packages ship the fixed versions.
 
 ## Known limits (acceptable for the demo, revisit for production)
 - Per-person rate limits (Workers rate limiting bindings, `app/lib/rate-limit.ts`): 240 API
