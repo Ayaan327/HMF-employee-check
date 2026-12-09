@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { databaseConflict } from '../../lib/conflicts';
 import { authConfig, clientAuth, getPlatformUser } from '../../platform-auth';
 import { dateRange } from '../../lib/hours';
+import { summariseUsage, usageCsvRows } from '../../lib/usage';
 import {
   csv,
   dayInZone,
@@ -18,6 +19,7 @@ import {
   db,
   digest,
   directory,
+  manages,
   now,
   passwordHash,
   publicPerson,
@@ -215,6 +217,87 @@ export async function GET(req: Request) {
           'Cache-Control': 'no-store',
         },
       });
+    }
+    if (action === 'usage') {
+      // Aggregate counts only, for HR / system administrators (e.g. trial usage for leadership).
+      requireValue(manages(me), 'HR or system administrator access is required.', 403);
+      const start = query.get('start') || '';
+      const end = query.get('end') || '';
+      const days = dateRange(start, end);
+      const targets = people.filter((p) => p.id !== 'ADMIN' && scope(me, p));
+      // UTC timestamps are widened by a day each side, then counted on the local date.
+      const from = new Date(Date.parse(start + 'T00:00:00Z') - 86400000).toISOString();
+      const to = new Date(Date.parse(end + 'T00:00:00Z') + 2 * 86400000).toISOString();
+      const all = async <T>(sql: string, ...args: unknown[]) =>
+        (
+          await db()
+            .prepare(sql)
+            .bind(...args)
+            .all<T>()
+        ).results;
+      const [signIns, attendance, checkIns, leave, corrections] = await Promise.all([
+        all<{ employee_id: string; occurred_at: string }>(
+          "SELECT employee_id, occurred_at FROM access_events WHERE event='sign_in' AND occurred_at>=? AND occurred_at<?",
+          from,
+          to,
+        ),
+        all<{ employee_id: string; date: string; source: string }>(
+          'SELECT employee_id, date, source FROM attendance WHERE date BETWEEN ? AND ?',
+          start,
+          end,
+        ),
+        all<{ employee_id: string; date: string; check_out: string | null }>(
+          'SELECT employee_id, date, check_out FROM work_records WHERE date BETWEEN ? AND ?',
+          start,
+          end,
+        ),
+        all<{ employee_id: string; created_at: string; status: string; decided_at: string | null }>(
+          'SELECT employee_id, created_at, status, decided_at FROM leave_requests WHERE created_at>=? AND created_at<?',
+          from,
+          to,
+        ),
+        all<{ employee_id: string; created_at: string; status: string; decided_at: string | null }>(
+          'SELECT employee_id, created_at, status, decided_at FROM time_corrections WHERE created_at>=? AND created_at<?',
+          from,
+          to,
+        ),
+      ]);
+      const summary = summariseUsage({
+        days,
+        people: targets.map((p) => ({ id: p.id, timezone: p.timezone, active: !!p.active })),
+        signIns: signIns.map((r) => ({ employeeId: r.employee_id, occurredAt: r.occurred_at })),
+        attendance: attendance.map((r) => ({
+          employeeId: r.employee_id,
+          date: r.date,
+          source: r.source,
+        })),
+        checkIns: checkIns.map((r) => ({
+          employeeId: r.employee_id,
+          date: r.date,
+          checkedOut: !!r.check_out,
+        })),
+        leave: leave.map((r) => ({
+          employeeId: r.employee_id,
+          createdAt: r.created_at,
+          status: r.status,
+          decidedAt: r.decided_at,
+        })),
+        corrections: corrections.map((r) => ({
+          employeeId: r.employee_id,
+          createdAt: r.created_at,
+          status: r.status,
+          decidedAt: r.decided_at,
+        })),
+      });
+      if (query.get('format') === 'csv')
+        return new Response(csv(usageCsvRows(summary)), {
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': `attachment; filename="hmf-usage-${start}-to-${end}.csv"`,
+            'Cache-Control': 'no-store',
+          },
+        });
+      return json({ summary });
     }
     if (action === 'history') {
       const target = people.find((p) => p.id === query.get('id'));

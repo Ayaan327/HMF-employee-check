@@ -18,7 +18,8 @@
 - [x] Testers added in batches (app + Access policy)
 - [x] Security review and fixes (`docs/SECURITY-REVIEW.md`)
 - [ ] Before production: re-run `npm audit`, upgrade flagged packages, add rate limiting on HMF's domain
-- [ ] Usage report for the pitch; one-page summary / slides
+- [x] Usage report in the app (Reports → Show app usage / Download usage CSV, HR/system admins)
+- [ ] Ayaan: pull trial numbers from the demo after redeploy and add them to the one-page summary / slides
 
 ## Blocked on HMF decisions (see assessment, section 5)
 - [ ] HMF Cloudflare account owner and admins

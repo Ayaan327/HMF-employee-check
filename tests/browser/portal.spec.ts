@@ -89,4 +89,13 @@ test('administrator calendars, directory and hours remain accessible', async ({ 
   await page.getByRole('button', { name: 'Hours', exact: true }).click();
   await expect(page.getByRole('table')).toBeVisible();
   await accessible(page);
+  await page.getByRole('button', { name: 'Reports', exact: true }).click();
+  await page.getByRole('button', { name: 'Show app usage', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^App usage,/ })).toBeVisible();
+  await expect(page.getByText('People who used the app', { exact: true })).toBeVisible();
+  await accessible(page);
+  await page.screenshot({
+    path: 'outputs/playwright/admin-usage-' + info.project.name + '.png',
+    fullPage: true,
+  });
 });
