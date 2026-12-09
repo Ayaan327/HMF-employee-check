@@ -60,15 +60,15 @@ Pick the smallest recovery that fixes the problem, and agree it with Ayaan first
 
 **Recent mistake (within Time Travel's window):**
 ```bash
-npx wrangler d1 time-travel info hmf-attendance-prod --config dist/server/wrangler.production.json
-npx wrangler d1 time-travel restore hmf-attendance-prod --timestamp <ISO time before the problem> --config dist/server/wrangler.production.json
+npx wrangler d1 time-travel info hmf-attendance-production --config dist/server/wrangler.production.json
+npx wrangler d1 time-travel restore hmf-attendance-production --timestamp <ISO time before the problem> --config dist/server/wrangler.production.json
 ```
 
 **From an exported backup** (never load it into the existing live database):
 1. Run the restore drill on the chosen backup and confirm `PASS`.
-2. Create a new database: `npx wrangler d1 create hmf-attendance-prod-restored`.
+2. Create a new database: `npx wrangler d1 create hmf-attendance-production-restored`.
 3. Load the restore file into it:
-   `npx wrangler d1 execute hmf-attendance-prod-restored --remote --config dist/server/wrangler.production.json --file <backup>.restore.sql`
+   `npx wrangler d1 execute hmf-attendance-production-restored --remote --config dist/server/wrangler.production.json --file <backup>.restore.sql`
 4. Put the new database's name and ID in `deploy/production.json`, regenerate the config,
    apply any newer migrations (`wrangler d1 migrations apply ... --remote`), and deploy.
 5. Sign in, spot-check recent records, then keep the old database (renamed) until HMF is satisfied.

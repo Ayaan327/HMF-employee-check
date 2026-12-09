@@ -26,11 +26,14 @@
 - [ ] Domain and DNS owner (`attendance.hmfconsultants.co.uk`?)
 - [ ] Fresh start vs export of the current hosted database
 - [ ] Leave and working-time policy values
+- [ ] Privacy notice sign-off (go-live gate in `docs/LAUNCH-RUNBOOK.md`)
+- [ ] Staff count vs Cloudflare Zero Trust plan (free plan covered up to 50 users at demo setup)
 
 ## Engineering, can start now
 - [x] Replace the Sites-only gate with verified Cloudflare Access JWT checks (fails closed)
 - [x] Microsoft 365 SSO into employee sessions, `identity_links` table, break-glass admin password
 - [x] Staging/production deploy settings, generator, setup guide (`deploy/README.md`), first-admin script
+- [x] Launch-day runbook: what each item from HMF IT unlocks, staging → production steps, go/no-go (`docs/LAUNCH-RUNBOOK.md`)
 - [ ] Run the staging setup on HMF's real Cloudflare + Entra (needs HMF accounts)
 - [x] HR/system admins see Microsoft sign-in status in People and on profiles (rollout progress)
 - [ ] Optional: admin action to remove a Microsoft sign-in link (links follow the employee's email today)
